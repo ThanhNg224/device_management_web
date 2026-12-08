@@ -10,6 +10,9 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Slider } from "@/components/ui/slider"
 import type { Device } from "../types"
+import { getDeviceConfig } from "../lib/device-config"
+
+type EditableDevice = Device & { config: NonNullable<Device["config"]> }
 
 interface DeviceEditModalProps {
   device: Device | null
@@ -19,11 +22,11 @@ interface DeviceEditModalProps {
 }
 
 export function DeviceEditModal({ device, isOpen, onClose, onSave }: DeviceEditModalProps) {
-  const [editedDevice, setEditedDevice] = React.useState<Device | null>(null)
+  const [editedDevice, setEditedDevice] = React.useState<EditableDevice | null>(null)
 
   React.useEffect(() => {
     if (device) {
-      setEditedDevice({ ...device })
+      setEditedDevice({ ...device, config: getDeviceConfig(device.config) })
     }
   }, [device])
 
@@ -42,14 +45,14 @@ export function DeviceEditModal({ device, isOpen, onClose, onSave }: DeviceEditM
     }
   }
 
-  const handleInputChange = (field: string, value: any) => {
+  const handleInputChange = <K extends keyof Omit<EditableDevice, "config">,>(field: K, value: EditableDevice[K]) => {
     setEditedDevice(prev => {
       if (!prev) return null
       return { ...prev, [field]: value }
     })
   }
 
-  const handleConfigChange = (field: string, value: number) => {
+  const handleConfigChange = (field: keyof EditableDevice["config"], value: number) => {
     setEditedDevice(prev => {
       if (!prev) return null
       return {

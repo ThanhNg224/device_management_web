@@ -1,3 +1,5 @@
+import type { LucideIcon } from "lucide-react"
+
 export interface Device {
   deviceCode: string
   status: "Online" | "Offline" | 0 | 1  // Allow both string and numeric status
@@ -22,7 +24,9 @@ export interface Device {
   language: string
   area: string
   autoReboot: boolean
-  config: {
+  soundEnabled?: boolean
+  ledEnabled?: boolean
+  config?: {
     volume: number
     brightness: number
   }
@@ -40,6 +44,6 @@ export interface DeviceLog {
 
 export interface NavItem {
   title: string
-  icon: any
+  icon: LucideIcon
   id: string
 }

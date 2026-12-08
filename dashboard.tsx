@@ -7,7 +7,6 @@ import { AppSidebar } from "./src/components/AppSidebar"
 import { DeviceTable } from "./src/components/DeviceTable"
 import { DeviceLogsTable } from "./src/components/DeviceLogsTable"
 import { fetchDevices } from "./src/lib/api"
-import { mockLogs } from "./src/data/logsMock"
 import { mockDevices } from "./src/data/devicesMock"
 import type { Device } from "./src/types"
 

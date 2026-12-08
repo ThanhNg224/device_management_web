@@ -11,28 +11,37 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { DeviceLog } from "../types"
 import { fetchDeviceLogs } from "../lib/api"
+import {
+  EMPTY_DEVICE_LOG_FILTERS,
+  filterDeviceLogs,
+  getLogPageWindow,
+  hasLogFilters,
+  normalizeLogFilters,
+  validateLogFilters,
+  type DeviceLogFilters,
+} from "../lib/device-log-filters"
 
 export function DeviceLogsTable() {
   const [logs, setLogs] = React.useState<DeviceLog[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [currentPage, setCurrentPage] = React.useState(1)
-  const [filteredLogs, setFilteredLogs] = React.useState<DeviceLog[]>([])
-  const [filters, setFilters] = React.useState({
-    deviceCode: "all",
-    accessType: "all",
-    fromDate: "",
-    toDate: "",
-    searchTerm: ""
-  })
-  
+  const [filters, setFilters] = React.useState(EMPTY_DEVICE_LOG_FILTERS)
+  const [appliedFilters, setAppliedFilters] = React.useState(EMPTY_DEVICE_LOG_FILTERS)
+  const [filterError, setFilterError] = React.useState<string | null>(null)
+  const filteredLogs = React.useMemo(() => filterDeviceLogs(logs, appliedFilters), [logs, appliedFilters])
+
   const itemsPerPage = 10
   const totalPages = Math.ceil(filteredLogs.length / itemsPerPage)
-  const startIndex = (currentPage - 1) * itemsPerPage
+  const page = Math.min(currentPage, Math.max(1, totalPages))
+  const startIndex = (page - 1) * itemsPerPage
   const endIndex = startIndex + itemsPerPage
   const currentLogs = filteredLogs.slice(startIndex, endIndex)
+  const pages = getLogPageWindow(totalPages, page)
 
   const uniqueDeviceCodes = [...new Set(logs.map((log) => log.deviceCode))]
+    .filter((code) => code && code !== "all")
+    .sort()
 
   // Fetch logs on component mount
   React.useEffect(() => {
@@ -43,7 +52,7 @@ export function DeviceLogsTable() {
         setLogs(fetchedLogs)
       } catch (err) {
         console.error("Error loading logs:", err)
-        setError("Failed to load logs from server. Using local data.")
+        setError("Unable to load device logs.")
       } finally {
         setLoading(false)
       }
@@ -52,74 +61,33 @@ export function DeviceLogsTable() {
     loadLogs()
   }, [])
 
-  // Apply filters whenever filters or logs change
-  React.useEffect(() => {
-    let filtered = logs
-
-    // Filter by device code
-    if (filters.deviceCode !== "all") {
-      filtered = filtered.filter(log => log.deviceCode === filters.deviceCode)
-    }
-
-    // Filter by access type
-    if (filters.accessType !== "all") {
-      filtered = filtered.filter(log => log.accessType === filters.accessType)
-    }
-
-    // Filter by date range
-    if (filters.fromDate) {
-      filtered = filtered.filter(log => {
-        const logDate = new Date(log.time).toISOString().split('T')[0]
-        return logDate >= filters.fromDate
-      })
-    }
-
-    if (filters.toDate) {
-      filtered = filtered.filter(log => {
-        const logDate = new Date(log.time).toISOString().split('T')[0]
-        return logDate <= filters.toDate
-      })
-    }
-
-    // Filter by search term (searches in device code, full name, and note)
-    if (filters.searchTerm) {
-      const searchLower = filters.searchTerm.toLowerCase()
-      filtered = filtered.filter(log => 
-        log.deviceCode.toLowerCase().includes(searchLower) ||
-        log.fullName.toLowerCase().includes(searchLower) ||
-        log.note.toLowerCase().includes(searchLower) ||
-        log.result.toLowerCase().includes(searchLower)
-      )
-    }
-
-    setFilteredLogs(filtered)
-    setCurrentPage(1) // Reset to first page when filters change
-  }, [filters, logs])
-
-  const handleFilterChange = (key: string, value: string) => {
+  const handleFilterChange = (key: keyof DeviceLogFilters, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value }))
+    setFilterError(null)
   }
 
-  const handleSearch = () => {
-    // Search is automatically triggered by useEffect, but we can add any additional logic here
-    console.log("Search triggered with filters:", filters)
+  const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const nextFilters = normalizeLogFilters(filters)
+    const error = validateLogFilters(nextFilters)
+    if (error) {
+      setFilterError(error)
+      return
+    }
+    setFilterError(null)
+    setAppliedFilters(nextFilters)
+    setCurrentPage(1)
   }
 
   const clearFilters = () => {
-    setFilters({
-      deviceCode: "all",
-      accessType: "all",
-      fromDate: "",
-      toDate: "",
-      searchTerm: ""
-    })
+    setFilters(EMPTY_DEVICE_LOG_FILTERS)
+    setAppliedFilters(EMPTY_DEVICE_LOG_FILTERS)
+    setFilterError(null)
+    setCurrentPage(1)
   }
 
-  const hasActiveFilters = filters.deviceCode !== "all" || 
-                          filters.accessType !== "all" || 
-                          filters.fromDate || 
-                          filters.toDate || 
-                          filters.searchTerm
+  const hasActiveFilters = hasLogFilters(appliedFilters)
+  const canClear = hasActiveFilters || hasLogFilters(filters)
 
   if (loading) {
     return (
@@ -155,24 +123,25 @@ export function DeviceLogsTable() {
       {/* Filter Bar */}
       <Card>
         <CardContent className="p-4">
-          <div className="space-y-4">
+          <form className="space-y-4" aria-label="Filter activity logs" onSubmit={handleSearch}>
             {/* Search Input */}
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
               <Input
+                aria-label="Search device logs"
                 placeholder="Search by device code, full name, result, or note..."
                 value={filters.searchTerm}
                 onChange={(e) => handleFilterChange("searchTerm", e.target.value)}
                 className="pl-10 pr-4"
               />
             </div>
-            
+
             {/* Filter Controls */}
             <div className="flex flex-wrap gap-4 items-end">
               <div className="flex-1 min-w-[200px]">
                 <label className="text-sm font-medium mb-2 block">Device Code</label>
                 <Select value={filters.deviceCode} onValueChange={(value) => handleFilterChange("deviceCode", value)}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Device code">
                     <SelectValue placeholder="All Devices" />
                   </SelectTrigger>
                   <SelectContent>
@@ -188,7 +157,7 @@ export function DeviceLogsTable() {
               <div className="flex-1 min-w-[200px]">
                 <label className="text-sm font-medium mb-2 block">Status</label>
                 <Select value={filters.accessType} onValueChange={(value) => handleFilterChange("accessType", value)}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Access status">
                     <SelectValue placeholder="All Status" />
                   </SelectTrigger>
                   <SelectContent>
@@ -199,45 +168,48 @@ export function DeviceLogsTable() {
                 </Select>
               </div>
               <div className="flex-1 min-w-[150px]">
-                <label className="text-sm font-medium mb-2 block">From Date</label>
-                <Input 
-                  type="date" 
-                  className="w-full" 
+                <label className="text-sm font-medium mb-2 block" htmlFor="log-from-date">From Date</label>
+                <Input
+                  type="date"
+                  className="w-full"
+                  id="log-from-date"
                   value={filters.fromDate}
                   onChange={(e) => handleFilterChange("fromDate", e.target.value)}
                 />
               </div>
               <div className="flex-1 min-w-[150px]">
-                <label className="text-sm font-medium mb-2 block">To Date</label>
-                <Input 
-                  type="date" 
-                  className="w-full" 
+                <label className="text-sm font-medium mb-2 block" htmlFor="log-to-date">To Date</label>
+                <Input
+                  type="date"
+                  className="w-full"
+                  id="log-to-date"
                   value={filters.toDate}
                   onChange={(e) => handleFilterChange("toDate", e.target.value)}
                 />
               </div>
               <div className="flex gap-2">
-                <Button onClick={handleSearch} className="bg-blue-600 hover:bg-blue-700 text-white px-6">
+                <Button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white px-6">
                   <Search className="mr-2 h-4 w-4" />
                   Search
                 </Button>
-                {hasActiveFilters && (
-                  <Button onClick={clearFilters} variant="outline" className="px-4">
+                {canClear && (
+                  <Button type="button" onClick={clearFilters} variant="outline" className="px-4">
                     <X className="mr-2 h-4 w-4" />
                     Clear
                   </Button>
                 )}
               </div>
             </div>
-          </div>
+            {filterError && <p role="alert" className="text-sm text-red-700">{filterError}</p>}
+          </form>
         </CardContent>
       </Card>
 
       {/* Results Summary */}
       {hasActiveFilters && (
-        <div className="text-sm text-muted-foreground">
+        <div role="status" className="text-sm text-muted-foreground">
           Showing {filteredLogs.length} of {logs.length} entries
-          {filters.searchTerm && ` matching "${filters.searchTerm}"`}
+          {appliedFilters.searchTerm && ` matching "${appliedFilters.searchTerm}"`}
         </div>
       )}
 
@@ -328,7 +300,7 @@ export function DeviceLogsTable() {
 
           {/* Pagination */}
           {filteredLogs.length > 0 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t bg-gray-50">
               <div className="text-sm text-muted-foreground">
                 Showing {startIndex + 1}-{Math.min(endIndex, filteredLogs.length)} of {filteredLogs.length} entries
               </div>
@@ -336,45 +308,33 @@ export function DeviceLogsTable() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage(Math.max(page - 1, 1))}
+                  disabled={page === 1}
                 >
                   Previous
                 </Button>
                 <div className="flex items-center gap-1">
-                  {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                    const page = i + 1
-                    return (
-                      <Button
-                        key={page}
-                        variant={currentPage === page ? "default" : "outline"}
-                        size="sm"
-                        className="w-8 h-8 p-0"
-                        onClick={() => setCurrentPage(page)}
-                      >
-                        {page}
-                      </Button>
-                    )
-                  })}
-                  {totalPages > 5 && (
-                    <>
-                      <span className="px-2 text-muted-foreground">...</span>
-                      <Button
-                        variant={currentPage === totalPages ? "default" : "outline"}
-                        size="sm"
-                        className="w-8 h-8 p-0"
-                        onClick={() => setCurrentPage(totalPages)}
-                      >
-                        {totalPages}
-                      </Button>
-                    </>
-                  )}
+                  {pages.map((item, index) => item === "gap" ? (
+                    <span key={`gap-${index}`} aria-hidden="true" className="px-1 text-muted-foreground">…</span>
+                  ) : (
+                    <Button
+                      key={item}
+                      variant={page === item ? "default" : "outline"}
+                      aria-current={page === item ? "page" : undefined}
+                      aria-label={`Page ${item}`}
+                      size="sm"
+                      className="w-8 h-8 p-0"
+                      onClick={() => setCurrentPage(item)}
+                    >
+                      {item}
+                    </Button>
+                  ))}
                 </div>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
-                  disabled={currentPage === totalPages}
+                  onClick={() => setCurrentPage(Math.min(page + 1, totalPages))}
+                  disabled={page === totalPages}
                 >
                   Next
                 </Button>

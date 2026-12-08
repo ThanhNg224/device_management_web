@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Device } from "../types"
 import { DeviceDetailsModal } from "./DeviceDetailsModal"
 import { DeviceEditModal } from "./DeviceEditModal"
-import { uploadApk } from "../lib/api"
+import { isApkUploadConfigured, uploadApk } from "../lib/api"
 
 interface DeviceTableProps {
   devices: Device[]
@@ -20,6 +20,7 @@ export function DeviceTable({ devices, onUpdateDevice }: DeviceTableProps) {
   const [selectedDevice, setSelectedDevice] = React.useState<Device | null>(null)
   const [isModalOpen, setIsModalOpen] = React.useState(false)
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false)
+  const uploadConfigured = isApkUploadConfigured()
   const [isUpdating, setIsUpdating] = React.useState<string | null>(null) // Track which device is updating
 
   const handleViewDetails = (device: Device) => {
@@ -80,9 +81,7 @@ export function DeviceTable({ devices, onUpdateDevice }: DeviceTableProps) {
 
       try {
         // Upload APK file and send update to device (backend handles both)
-        console.log("Uploading APK file and sending update to device:", file.name)
-        const { apkUrl } = await uploadApk(file, device.deviceCode)
-        console.log("APK uploaded and update sent successfully, URL:", apkUrl)
+        await uploadApk(file, device.deviceCode)
         
         // Show success message
         alert(`Update sent successfully to device ${device.deviceCode}`)
@@ -116,6 +115,9 @@ export function DeviceTable({ devices, onUpdateDevice }: DeviceTableProps) {
         </Button>
       </div>
 
+      {!uploadConfigured && (
+        <p className="text-sm text-muted-foreground">APK uploads are disabled until a device integration is configured.</p>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>Device Overview</CardTitle>
@@ -298,9 +300,10 @@ export function DeviceTable({ devices, onUpdateDevice }: DeviceTableProps) {
                           variant="ghost"
                           size="sm"
                           className="h-8 w-8 p-0 hover:bg-green-100 hover:text-green-700 transition-colors"
-                          title="Update Version"
+                          title={uploadConfigured ? "Update version" : "APK upload is not configured"}
+                          aria-label={uploadConfigured ? "Update version" : "APK upload is not configured"}
                           onClick={() => handleUpdateDevice(device)}
-                          disabled={isUpdating === device.deviceCode}
+                          disabled={!uploadConfigured || isUpdating === device.deviceCode}
                         >
                           {isUpdating === device.deviceCode ? (
                             <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-600"></div>

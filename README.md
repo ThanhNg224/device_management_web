@@ -20,6 +20,17 @@ npm run dev
 
 Open `http://localhost:3000`. Start with the device table, open a details or edit view, then switch to **Device Logs**. Treat fallback records as samples, not live fleet telemetry. Use only infrastructure you are authorized to access.
 
+### Optional live integrations
+Copy [`.env.example`](.env.example) to `.env.local` and set only the authorized full HTTP(S) URLs you need.
+
+| Variable | Purpose |
+| --- | --- |
+| `DEVICE_LIST_URL` | Server-side destination for the same-origin inventory rewrite. Unset or unavailable: the table uses sample inventory. |
+| `NEXT_PUBLIC_DEVICE_LOGS_URL` | Browser-accessible event feed. Unset or unavailable: sample logs. |
+| `NEXT_PUBLIC_DEVICE_UPLOAD_URL` | Browser-accessible upload endpoint. Unset: upload stops before sending a file. |
+
+The `NEXT_PUBLIC_` URLs are visible in the browser and must not contain credentials, secrets, or private infrastructure addresses. The device service must independently authorize requests and permit the dashboard origin via CORS for browser-facing integrations. Restart local development after configuration changes; existing deployments must configure these variables and rebuild before expecting live behavior. No live endpoint is configured by default.
+
 ## Project map
 
 | File | Role |
@@ -38,4 +49,4 @@ npm run lint
 npm run build
 ```
 
-The [regression test](test/device-config.test.mjs) covers editing a legacy record without mutating its configuration. Type-checking and the test passed in local verification. The standard lint/build gate still flags two existing explicit-`any` annotations in the legacy API module; lint enforcement remains enabled. No live device, APK distribution, or deployment is verified by these checks.
+Offline tests cover legacy editing, log filtering, pagination, and normalization of synthetic API responses. The full verification gate includes lint and the production build. No live device, APK distribution, or deployment is verified by these checks.

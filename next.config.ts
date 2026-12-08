@@ -1,13 +1,10 @@
 import type { NextConfig } from "next"
+import { endpoint } from "./src/lib/device-api-data"
 
 const nextConfig: NextConfig = {
   async rewrites() {
-    return [
-      {
-        source: "/api/device/listDevice",
-        destination: "http://192.168.1.157:3000/api/device/listDevice",
-      },
-    ]
+    const destination = endpoint(process.env.DEVICE_LIST_URL)
+    return destination ? [{ source: "/api/device/listDevice", destination }] : []
   },
 }
 
